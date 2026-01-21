@@ -1,0 +1,386 @@
+==========================================================================================
+GET_CODE ROOT: /home/felipe/Dev/_pessoal/aprendendo-websocket/websocket-basico
+TOTAL FILES: 11
+INCLUDE_CONFIG: False
+INCLUDE_TOKENS: ['.c', '.cpp', '.cs', '.css', '.go', '.groovy', '.h', '.hpp', '.html', '.java', '.js', '.jsx', '.kt', '.kts', '.py', '.rb', '.sass', '.scss', '.ts', '.tsx', '.vue']
+==========================================================================================
+
+==========================================================================================
+FILE: backend/src/main/java/com/example/websocket_basico/ChatController.java
+SIZE: 464 bytes
+==========================================================================================
+package com.example.websocket_basico;
+
+
+import org.springframework.messaging.handler.annotation.MessageMapping;
+import org.springframework.messaging.handler.annotation.SendTo;
+import org.springframework.stereotype.Controller;
+import com.example.websocket_basico.dto.ChatMessage;
+
+@Controller
+public class ChatController {
+
+  @MessageMapping("/chat")
+  @SendTo("/topic/public")
+  public ChatMessage onMessage(ChatMessage msg) {
+    return msg; // só repassa
+  }
+}
+
+
+==========================================================================================
+FILE: backend/src/main/java/com/example/websocket_basico/dto/ChatMessage.java
+SIZE: 99 bytes
+==========================================================================================
+package com.example.websocket_basico.dto;
+
+
+public record ChatMessage(String from, String text) {}
+
+
+==========================================================================================
+FILE: backend/src/main/java/com/example/websocket_basico/WebsocketBasicoApplication.java
+SIZE: 339 bytes
+==========================================================================================
+package com.example.websocket_basico;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class WebsocketBasicoApplication {
+
+	public static void main(String[] args) {
+		SpringApplication.run(WebsocketBasicoApplication.class, args);
+	}
+
+}
+
+
+==========================================================================================
+FILE: backend/src/main/java/com/example/websocket_basico/WebSocketConfig.java
+SIZE: 979 bytes
+==========================================================================================
+package com.example.websocket_basico;
+
+import org.springframework.context.annotation.Configuration;
+import org.springframework.messaging.simp.config.MessageBrokerRegistry;
+import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
+import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
+import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
+
+@Configuration
+@EnableWebSocketMessageBroker
+public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
+
+    @Override
+    public void registerStompEndpoints(StompEndpointRegistry registry) {
+        registry.addEndpoint("/ws")
+                .setAllowedOriginPatterns("http://localhost:5173")
+                .withSockJS();
+    }
+
+    @Override
+    public void configureMessageBroker(MessageBrokerRegistry registry) {
+        registry.setApplicationDestinationPrefixes("/app");
+        registry.enableSimpleBroker("/topic");
+    }
+}
+
+
+==========================================================================================
+FILE: backend/src/main/resources/static/index.html
+SIZE: 1405 bytes
+==========================================================================================
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>WebSocket Basic</title>
+</head>
+<body>
+  <h1>Chat básico (STOMP)</h1>
+
+  <div>
+    <input id="from" placeholder="Seu nome" />
+    <input id="text" placeholder="Mensagem" />
+    <button id="send">Enviar</button>
+  </div>
+
+  <pre id="log"></pre>
+
+  <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+
+  <script>
+    const log = (msg) => {
+      const el = document.getElementById("log");
+      el.textContent += msg + "\n";
+    };
+
+    const socket = new SockJS("/ws");
+    const stompClient = Stomp.over(socket);
+    stompClient.debug = () => {}; // desliga spam no console
+
+    stompClient.connect({}, () => {
+      log("✅ Conectado no WS");
+      stompClient.subscribe("/topic/public", (message) => {
+        const payload = JSON.parse(message.body);
+        log(`${payload.from}: ${payload.text}`);
+      });
+    }, (err) => {
+      log("❌ Erro: " + err);
+    });
+
+    document.getElementById("send").onclick = () => {
+      const from = document.getElementById("from").value || "anon";
+      const text = document.getElementById("text").value || "";
+      stompClient.send("/app/chat", {}, JSON.stringify({ from, text }));
+      document.getElementById("text").value = "";
+    };
+  </script>
+</body>
+</html>
+
+
+==========================================================================================
+FILE: backend/src/test/java/com/example/websocket_basico/WebsocketBasicoApplicationTests.java
+SIZE: 229 bytes
+==========================================================================================
+package com.example.websocket_basico;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+
+@SpringBootTest
+class WebsocketBasicoApplicationTests {
+
+	@Test
+	void contextLoads() {
+	}
+
+}
+
+
+==========================================================================================
+FILE: frontend/index.html
+SIZE: 355 bytes
+==========================================================================================
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>frontend</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
+
+
+==========================================================================================
+FILE: frontend/src/App.vue
+SIZE: 1249 bytes
+==========================================================================================
+<script setup lang="ts">
+import { ref, onMounted } from 'vue'
+import SockJS from 'sockjs-client'
+import { Client } from '@stomp/stompjs'
+
+const from = ref('anon')
+const text = ref('')
+const log = ref<string[]>([])
+let client: Client | null = null
+
+function add(msg: string) {
+  log.value.push(msg)
+}
+
+function connect() {
+  client = new Client({
+    webSocketFactory: () => new SockJS('/ws'),
+    debug: () => { },
+    onConnect: () => {
+      add('✅ Conectado')
+      client!.subscribe('/topic/public', (m) => {
+        const p = JSON.parse(m.body)
+        add(`${p.from}: ${p.text}`)
+      })
+    },
+    onStompError: (f) => add('❌ STOMP error: ' + f.headers['message']),
+  })
+
+  client.activate()
+}
+
+function send() {
+  if (!client) return
+  client.publish({
+    destination: '/app/chat',
+    body: JSON.stringify({ from: from.value, text: text.value }),
+  })
+  text.value = ''
+}
+
+onMounted(connect)
+</script>
+
+<template>
+  <h1>Chat básico (Vue + STOMP)</h1>
+
+  <div style="display:flex; gap:8px; margin-bottom:12px;">
+    <input v-model="from" placeholder="Seu nome" />
+    <input v-model="text" placeholder="Mensagem" @keyup.enter="send" />
+    <button @click="send">Enviar</button>
+  </div>
+
+  <pre>{{ log.join('\n') }}</pre>
+</template>
+
+
+==========================================================================================
+FILE: frontend/src/components/HelloWorld.vue
+SIZE: 856 bytes
+==========================================================================================
+<script setup lang="ts">
+import { ref } from 'vue'
+
+defineProps<{ msg: string }>()
+
+const count = ref(0)
+</script>
+
+<template>
+  <h1>{{ msg }}</h1>
+
+  <div class="card">
+    <button type="button" @click="count++">count is {{ count }}</button>
+    <p>
+      Edit
+      <code>components/HelloWorld.vue</code> to test HMR
+    </p>
+  </div>
+
+  <p>
+    Check out
+    <a href="https://vuejs.org/guide/quick-start.html#local" target="_blank"
+      >create-vue</a
+    >, the official Vue + Vite starter
+  </p>
+  <p>
+    Learn more about IDE Support for Vue in the
+    <a
+      href="https://vuejs.org/guide/scaling-up/tooling.html#ide-support"
+      target="_blank"
+      >Vue Docs Scaling up Guide</a
+    >.
+  </p>
+  <p class="read-the-docs">Click on the Vite and Vue logos to learn more</p>
+</template>
+
+<style scoped>
+.read-the-docs {
+  color: #888;
+}
+</style>
+
+
+==========================================================================================
+FILE: frontend/src/main.ts
+SIZE: 111 bytes
+==========================================================================================
+import { createApp } from 'vue'
+import './style.css'
+import App from './App.vue'
+
+createApp(App).mount('#app')
+
+
+==========================================================================================
+FILE: frontend/src/style.css
+SIZE: 1269 bytes
+==========================================================================================
+:root {
+  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+
+  color-scheme: light dark;
+  color: rgba(255, 255, 255, 0.87);
+  background-color: #242424;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+  font-weight: 500;
+  color: #646cff;
+  text-decoration: inherit;
+}
+a:hover {
+  color: #535bf2;
+}
+
+body {
+  margin: 0;
+  display: flex;
+  place-items: center;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+h1 {
+  font-size: 3.2em;
+  line-height: 1.1;
+}
+
+button {
+  border-radius: 8px;
+  border: 1px solid transparent;
+  padding: 0.6em 1.2em;
+  font-size: 1em;
+  font-weight: 500;
+  font-family: inherit;
+  background-color: #1a1a1a;
+  cursor: pointer;
+  transition: border-color 0.25s;
+}
+button:hover {
+  border-color: #646cff;
+}
+button:focus,
+button:focus-visible {
+  outline: 4px auto -webkit-focus-ring-color;
+}
+
+.card {
+  padding: 2em;
+}
+
+#app {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 2rem;
+  text-align: center;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color: #213547;
+    background-color: #ffffff;
+  }
+  a:hover {
+    color: #747bff;
+  }
+  button {
+    background-color: #f9f9f9;
+  }
+}
+
+
