@@ -1,0 +1,49 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>WebSocket Basic</title>
+</head>
+<body>
+  <h1>Chat básico (STOMP)</h1>
+
+  <div>
+    <input id="from" placeholder="Seu nome" />
+    <input id="text" placeholder="Mensagem" />
+    <button id="send">Enviar</button>
+  </div>
+
+  <pre id="log"></pre>
+
+  <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+
+  <script>
+    const log = (msg) => {
+      const el = document.getElementById("log");
+      el.textContent += msg + "\n";
+    };
+
+    const socket = new SockJS("/ws");
+    const stompClient = Stomp.over(socket);
+    stompClient.debug = () => {}; // desliga spam no console
+
+    stompClient.connect({}, () => {
+      log("✅ Conectado no WS");
+      stompClient.subscribe("/topic/public", (message) => {
+        const payload = JSON.parse(message.body);
+        log(`${payload.from}: ${payload.text}`);
+      });
+    }, (err) => {
+      log("❌ Erro: " + err);
+    });
+
+    document.getElementById("send").onclick = () => {
+      const from = document.getElementById("from").value || "anon";
+      const text = document.getElementById("text").value || "";
+      stompClient.send("/app/chat", {}, JSON.stringify({ from, text }));
+      document.getElementById("text").value = "";
+    };
+  </script>
+</body>
+</html>
